@@ -14,6 +14,9 @@ _ICONS = {
     "pin": '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     "star": '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
     "arrow-left": '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
+    "flame": '<path d="M12 22c4 0 7-2.7 7-6.6 0-3.1-2-5.4-3.6-7.2-.4 2-1.5 3.3-2.6 3.8C13.4 8.6 12 5 9 2c.3 3.4-1.6 5.6-3 7.6C4.9 11.2 5 13 5 15.4 5 19.3 8 22 12 22z"/>',
+    "drop": '<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.3 0z"/>',
+    "box": '<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><polyline points="3.3 7 12 12 20.7 7"/><line x1="12" y1="22" x2="12" y2="12"/>',
     "arrow-right": '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
 }
 
@@ -40,3 +43,14 @@ def level_stars(level):
 def richtext(value):
     """Texto del panel -> párrafos, saltos de línea y listas (ver magia/text.py)."""
     return render_text(value)
+
+
+@register.filter
+def euros(value):
+    """12.5 -> «12,50 €», 12 -> «12 €» (formato español)."""
+    if value in (None, ""):
+        return ""
+    text = f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+    if text.endswith(",00"):
+        text = text[:-3]
+    return f"{text} €"

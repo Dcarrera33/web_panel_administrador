@@ -1,0 +1,28 @@
+{% load static magia_extras %}{# Una vela en la rejilla (Velas e Inicio). heading = etiqueta del título (h2 o h3). #}
+<li class="candle-card{% if candle.is_promo %} candle-card--promo{% endif %}{% if not candle.in_stock %} is-soldout{% endif %}">
+  <a class="candle-card__link" href="{% url 'vela' candle.slug %}">
+    <div class="candle-card__img">
+      {% if candle.image %}<img src="{{ candle.image.url }}" alt="" loading="lazy">{% else %}<img class="candle-card__placeholder" src="{% static 'magia/img/moon.svg' %}" alt="" width="64" height="64">{% endif %}
+      <div class="candle-card__badges">
+        {% if candle.is_promo and candle.promo_label %}<span class="badge badge--promo">{{ candle.promo_label }}</span>{% endif %}
+        {% if candle.discount_percent %}<span class="badge badge--sale">-{{ candle.discount_percent }} %</span>{% endif %}
+        {% if not candle.in_stock %}<span class="badge badge--out">Agotada</span>{% endif %}
+      </div>
+    </div>
+    <div class="candle-card__body">
+      <{{ heading|default:'h3' }} class="candle-card__title">{{ candle.name }}</{{ heading|default:'h3' }}>
+      {% if candle.scent %}<p class="candle-card__scent">{{ candle.scent }}</p>{% endif %}
+      <p class="candle-card__summary">{{ candle.summary }}</p>
+      <div class="candle-card__foot">
+        <p class="candle-price">
+          {% if candle.final_price is not None %}
+            {% if candle.sale_price is not None %}<s class="candle-price__old">{{ candle.price|euros }}</s>{% endif %}
+            <span class="candle-price__now">{{ candle.final_price|euros }}</span>
+          {% else %}<span class="candle-price__now candle-price__now--ask">Consultar precio</span>{% endif %}
+        </p>
+        <span class="candle-card__more" aria-hidden="true">{% icon 'arrow-right' 18 %}</span>
+      </div>
+      {% if candle.is_promo and candle.promo_end %}<p class="candle-card__until">Hasta el {{ candle.promo_end|date:"j \d\e F" }}</p>{% endif %}
+    </div>
+  </a>
+</li>

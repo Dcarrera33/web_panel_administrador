@@ -9,6 +9,10 @@
 <link rel="stylesheet" href="{% static 'magia/css/admin.css' %}">
 {% endblock %}
 
+{% block extrahead %}{{ block.super }}
+{% if site.favicon %}<link rel="icon" type="image/png" href="{{ site.favicon.url }}">{% else %}<link rel="icon" type="image/svg+xml" href="{% static 'magia/img/favicon.svg' %}">{% endif %}
+{% endblock %}
+
 {% block branding %}
 <div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:"Panel de gestión" }}</a></div>
 {% endblock %}

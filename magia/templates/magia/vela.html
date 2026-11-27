@@ -1,0 +1,82 @@
+{% extends "magia/base.html" %}
+{% load static magia_extras %}
+{% block title %}{{ candle.name }} · {{ site.site_name }}{% endblock %}
+{% block description %}{{ candle.summary }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container">
+    <a class="back" href="{% url 'velas' %}">{% icon 'arrow-left' 16 %} Todas las velas</a>
+    <div class="candle">
+      <div class="candle__media" data-gallery>
+        <div class="candle__photo">
+          {% if candle.image %}<img src="{{ candle.image.url }}" alt="{{ candle.name }}" data-gallery-main>{% else %}<img class="candle-card__placeholder" src="{% static 'magia/img/moon.svg' %}" alt="" width="90" height="90">{% endif %}
+          <div class="candle-card__badges">
+            {% if candle.is_promo and candle.promo_label %}<span class="badge badge--promo">{{ candle.promo_label }}</span>{% endif %}
+            {% if candle.discount_percent %}<span class="badge badge--sale">-{{ candle.discount_percent }} %</span>{% endif %}
+          </div>
+        </div>
+        {% with photos=candle.photos.all %}{% if candle.image and photos %}
+        <ul class="candle__thumbs">
+          <li><button type="button" aria-current="true" data-src="{{ candle.image.url }}" aria-label="Ver la foto 1"><img src="{{ candle.image.url }}" alt=""></button></li>
+          {% for p in photos %}<li><button type="button" aria-current="false" data-src="{{ p.image.url }}" aria-label="Ver la foto {{ forloop.counter|add:1 }}"><img src="{{ p.image.url }}" alt="" loading="lazy"></button></li>{% endfor %}
+        </ul>
+        {% endif %}{% endwith %}
+      </div>
+
+      <article class="candle__info">
+        {% if candle.is_promo %}<p class="script">{{ site.candles_promo_title }}</p>{% else %}<p class="script">{{ site.candles_always_title }}</p>{% endif %}
+        <h1>{{ candle.name }}</h1>
+        <p class="course__summary">{{ candle.summary }}</p>
+
+        <p class="candle-price candle-price--big">
+          {% if candle.final_price is not None %}
+            {% if candle.sale_price is not None %}<s class="candle-price__old">{{ candle.price|euros }}</s>{% endif %}
+            <span class="candle-price__now">{{ candle.final_price|euros }}</span>
+          {% else %}<span class="candle-price__now candle-price__now--ask">Consultar precio</span>{% endif %}
+        </p>
+        {% if candle.is_promo and candle.promo_end %}<p class="candle-card__until">Promoción válida hasta el {{ candle.promo_end|date:"j \d\e F" }}</p>{% endif %}
+
+        {% if candle.scent or candle.size or candle.burn_time %}
+        <ul class="candle__facts">
+          {% if candle.scent %}<li>{% icon 'drop' 18 %}<span>Aroma</span><strong>{{ candle.scent }}</strong></li>{% endif %}
+          {% if candle.size %}<li>{% icon 'box' 18 %}<span>Tamaño</span><strong>{{ candle.size }}</strong></li>{% endif %}
+          {% if candle.burn_time %}<li>{% icon 'flame' 18 %}<span>Duración</span><strong>{{ candle.burn_time }}</strong></li>{% endif %}
+        </ul>
+        {% endif %}
+
+        <div class="btn-row">
+          {% if candle.in_stock %}
+            <a class="btn" href="{% url 'contacto' %}?vela={{ candle.slug }}">La quiero</a>
+          {% else %}
+            <a class="btn" href="{% url 'contacto' %}?vela={{ candle.slug }}">Avísame cuando vuelva</a>
+          {% endif %}
+          {% if site.instagram_url %}<a class="btn btn--outline" href="{{ site.instagram_url }}" target="_blank" rel="noopener noreferrer">Preguntar por Instagram</a>{% endif %}
+        </div>
+        {% if not candle.in_stock %}<p class="candle__soldout">Ahora mismo está agotada.</p>{% endif %}
+
+        {% if candle.description %}<div class="richtext candle__desc">{{ candle.description|richtext }}</div>{% endif %}
+        {% if site.candles_how_to_buy %}
+        <div class="candle__how">
+          <h2>Cómo comprar</h2>
+          <div class="richtext">{{ site.candles_how_to_buy|richtext }}</div>
+        </div>
+        {% endif %}
+      </article>
+    </div>
+  </div>
+</section>
+
+{% if others %}
+<section class="section">
+  <div class="container">
+    <header class="section-head">
+      <h2>Otras velas</h2>
+      <a class="link-arrow" href="{% url 'velas' %}">Ver todas {% icon 'arrow-right' 18 %}</a>
+    </header>
+    <ul class="candle-grid">
+      {% for candle in others %}{% include "magia/_candle_card.html" %}{% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

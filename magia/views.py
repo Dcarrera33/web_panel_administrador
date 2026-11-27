@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET
 
 from . import emails
 from .legal_texts import LEGAL
-from .models import Course, Faq, GalleryImage, Message, SiteContent, Step
+from .models import Candle, Course, Faq, GalleryImage, Message, SiteContent, Step
 from .ratelimit import rate_limit
 
 FONTS = {"title": "Cormorant Garamond", "script": "Pinyon Script", "body": "DM Sans"}
@@ -36,7 +36,11 @@ def theme_css(request):
 
 
 def index(request):
-    return render(request, "magia/index.html", {"courses": Course.objects.filter(active=True)[:3]})
+    site = SiteContent.load()
+    promos = []
+    if site.candles_enabled and site.candles_on_home:
+        promos = Candle.objects.visible().filter(kind=Candle.Kind.PROMO)[:3]
+    return render(request, "magia/index.html", {"courses": Course.objects.filter(active=True)[:3], "candle_promos": promos})
 
 
 def cursos(request):
@@ -46,6 +50,27 @@ def cursos(request):
 def curso_detalle(request, slug):
     course = get_object_or_404(Course.objects.prefetch_related("blocks"), slug=slug, active=True)
     return render(request, "magia/curso.html", {"course": course})
+
+
+def _candles_enabled():
+    if not SiteContent.load().candles_enabled:
+        raise Http404
+
+
+def velas(request):
+    _candles_enabled()
+    candles = list(Candle.objects.visible())
+    return render(request, "magia/velas.html", {
+        "promos": [c for c in candles if c.is_promo],
+        "always": [c for c in candles if not c.is_promo],
+    })
+
+
+def vela_detalle(request, slug):
+    _candles_enabled()
+    candle = get_object_or_404(Candle.objects.visible().prefetch_related("photos"), slug=slug)
+    others = Candle.objects.visible().exclude(pk=candle.pk)[:3]
+    return render(request, "magia/vela.html", {"candle": candle, "others": others})
 
 
 def saber_mas(request):
@@ -86,13 +111,16 @@ def _parse_contact(form, valid_courses):
 def contacto(request):
     site = SiteContent.load()
     titles = list(Course.objects.filter(active=True).values_list("title", flat=True))
+    candle_titles = []
+    if site.candles_enabled:
+        candle_titles = [f"Vela: {n}" for n in Candle.objects.visible().values_list("name", flat=True)]
     errors, form = {}, {}
     if request.method == "POST":
         form = request.POST
         if form.get("hp_zq7"):  # campo trampa (honeypot): solo lo rellenan los robots
             logging.getLogger("contacto").warning("Mensaje descartado por el campo trampa (posible robot).")
             return redirect("contacto_ok")
-        data, errors = _parse_contact(form, titles)
+        data, errors = _parse_contact(form, titles + candle_titles)
         if not errors:
             msg = Message.objects.create(**data)
             emails.notify_message(msg, site)
@@ -102,7 +130,12 @@ def contacto(request):
         course = Course.objects.filter(slug=wanted, active=True).first()
         if course:
             form = {"course": course.title}
-    return render(request, "magia/contacto.html", {"form": form, "errors": errors, "course_titles": titles})
+        wanted_candle = request.GET.get("vela", "")
+        candle = Candle.objects.visible().filter(slug=wanted_candle).first() if wanted_candle and site.candles_enabled else None
+        if candle:
+            form = {"course": f"Vela: {candle.name}"}
+    return render(request, "magia/contacto.html", {"form": form, "errors": errors, "course_titles": titles,
+                                                    "candle_titles": candle_titles})
 
 
 def contacto_ok(request):

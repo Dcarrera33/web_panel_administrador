@@ -48,6 +48,6 @@ def notify_message(msg, site):
     about = f" · {msg.course}" if msg.course else ""
     subject = f"Nuevo mensaje de {_one_line(msg.name)}{about}"
     text = (f"NUEVO MENSAJE DE CONTACTO\n\nNombre: {msg.name}\nEmail: {msg.email}\n"
-            f"Curso: {msg.course or '-'}\n\n{msg.message}\n")
+            f"Sobre: {msg.course or '-'}\n\n{msg.message}\n")
     html = render_to_string("magia/email/contacto.html", {"m": msg, "site": site})
     send_email(to, subject, text, html, reply_to=msg.email, from_name=site.site_name)

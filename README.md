@@ -4,6 +4,7 @@ Web para vender cursos de magia, pensada para que la dueña o el dueño lo gesti
 
 - **Inicio**: foto a la izquierda, texto a la derecha, y debajo los tres primeros cursos.
 - **Cursos**: lista con nombre, descripción breve, nivel, duración y precio; al entrar en uno, toda su información.
+- **Velas**: tienda por encargo con velas de todo el año y de promoción (con fechas y precio rebajado).
 - **Saber más**: carrusel de fotos, cómo funcionan los cursos (pasos) y preguntas frecuentes.
 - **Contacto**: formulario que llega a tu Gmail (y se guarda en el panel) + enlace a Instagram.
 - **Panel de gestión** en `/gestion/`.
@@ -99,8 +100,10 @@ python manage.py runserver
 | `/` | Inicio |
 | `/cursos/` | Lista de cursos |
 | `/cursos/<nombre-del-curso>/` | Ficha completa de un curso |
+| `/velas/` | Tienda de velas: bloque «En promoción» y bloque «Todo el año» |
+| `/velas/<nombre-de-la-vela>/` | Ficha de una vela (fotos, aroma, tamaño, duración, precio y botón «La quiero») |
 | `/saber-mas/` | Carrusel, pasos y preguntas frecuentes |
-| `/contacto/` | Formulario de contacto (admite `?curso=...` para dejar el curso ya elegido) |
+| `/contacto/` | Formulario de contacto (admite `?curso=...` o `?vela=...` para dejarlo ya elegido) |
 | `/legal/aviso-legal/`, `/legal/privacidad/`, `/legal/cookies/` | Textos legales |
 | `/gestion/` | Panel de gestión (requiere usuario) |
 
@@ -113,6 +116,18 @@ python manage.py runserver
 - **Cursos**: nombre, descripción breve (la de la lista), descripción completa, nivel, duración, modalidad, precio y foto.
   Debajo se añaden **apartados** (Qué aprenderás, Temario, Requisitos...). Sin precio, la web muestra «Consultar».
   En la lista de cursos se cambian el precio, el orden y la visibilidad directamente; un curso oculto no se ve en la web.
+- **Velas**: nombre, tipo (**Todo el año** o **Promoción**), descripción breve y completa, foto principal y **fotos extra**,
+  aroma, tamaño, duración, **precio** y **precio rebajado** (el normal sale tachado y se calcula el % de descuento).
+  Los precios se escriben con coma (12,50). Sin precio, la web muestra «Consultar precio».
+  - Las de **promoción** llevan una etiqueta (p. ej. «Especial Navidad») y fechas **desde/hasta** opcionales: fuera de
+    esas fechas no se ven en la web, pero no se borran (el año que viene basta con cambiar las fechas).
+  - «Disponible» desmarcado = sale como **Agotada** y el botón pasa a «Avísame cuando vuelva».
+  - En la lista se cambian directamente tipo, precio, rebaja, disponibilidad, visibilidad y orden. La columna
+    «En la web» dice si cada vela se está viendo ahora. Acciones rápidas: pasar a promoción / todo el año, quitar la
+    rebaja, marcar agotadas o disponibles, ocultar o mostrar.
+  - No hay pago online: el cliente pulsa «La quiero» y llega al formulario de contacto con la vela ya elegida.
+  - Los textos de la página (título, introducción, títulos de los dos bloques, «Cómo comprar»), mostrar u ocultar
+    toda la sección y mostrar las promociones en Inicio están en **Textos y datos de la web → Velas**.
 - **Fotos del carrusel**: se suben, se ordenan y se pueden ocultar. Con 2 o más fotos, el carrusel se mueve solo.
 - **Pasos** y **Preguntas frecuentes**: lo que aparece en «Saber más».
 - **Mensajes recibidos**: todo lo que llega por el formulario queda guardado aquí (además de llegar al correo).

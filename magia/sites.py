@@ -2,9 +2,9 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from .models import Course, GalleryImage, Message
+from .models import Candle, Course, GalleryImage, Message
 
-MODEL_ORDER = ["sitecontent", "course", "galleryimage", "step", "faq", "message"]
+MODEL_ORDER = ["sitecontent", "course", "candle", "galleryimage", "step", "faq", "message"]
 
 
 class MagiaAdminSite(admin.AdminSite):
@@ -29,6 +29,9 @@ class MagiaAdminSite(admin.AdminSite):
             course_count=Course.objects.filter(active=True).count(),
             hidden_courses=Course.objects.filter(active=False).count(),
             photo_count=GalleryImage.objects.filter(active=True).count(),
+            candle_count=Candle.objects.visible().count(),
+            candle_promo_count=Candle.objects.visible().filter(kind=Candle.Kind.PROMO).count(),
+            candle_soldout=Candle.objects.visible().filter(in_stock=False).count(),
         )
         context.update(extra_context or {})
         return super().index(request, context)

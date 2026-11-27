@@ -136,3 +136,18 @@ textarea { max-width: 100%; }
 #id_home_text, #id_description, #id_about_intro, #id_contact_intro { width: min(100%, 720px); }
 #changelist-form .result-list img.thumb { width: 64px; height: 44px; }
 .aligned .vTextField { width: min(100%, 560px); }
+
+/* Velas: situación en la lista */
+.status-ok, .status-off { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.status-ok { background: #dff3e6; color: #1d6b3a; }
+.status-off { background: #f1ece2; color: #7a5b1e; }
+#result_list input[name$="price"] { width: 6em; }
+
+/* Logo: vista previa de la cabecera y de la pestaña del navegador */
+.logo-preview { display: grid; gap: 10px; max-width: 460px; }
+.logo-preview__header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 10px; background: var(--c-dark); color: #efeadc; }
+.logo-preview__header img { height: 44px; width: auto; max-width: 200px; object-fit: contain; }
+.logo-preview__name { font-family: var(--font-title, Georgia, serif); font-size: 1.15rem; letter-spacing: .14em; text-transform: uppercase; }
+.logo-preview__tab { display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; padding: 8px 16px; border-radius: 10px 10px 0 0; background: #fff; border: 1px solid var(--border-color); border-bottom: 0; font-size: .85rem; color: #333; }
+.logo-preview__tab img { width: 16px; height: 16px; object-fit: contain; }
+.logo-preview__note { margin: 0; color: var(--body-quiet-color); font-size: .82rem; }

@@ -47,12 +47,45 @@ def optimize_image(field_file, max_side=1600):
     field_file.save(f"{base}.jpg", ContentFile(buffer.getvalue()), save=False)
 
 
+def process_logo(logo_file, favicon_file):
+    """Logo recién subido: lo guarda como PNG (respetando la transparencia) de 512 px como máximo
+    y crea a partir de él el icono cuadrado de 180 px para la pestaña del navegador y el móvil."""
+    from PIL import Image, ImageOps
+
+    img = ImageOps.exif_transpose(Image.open(logo_file)).convert("RGBA")
+    bbox = img.getbbox()  # recorta el margen transparente sobrante
+    if bbox:
+        img = img.crop(bbox)
+    img.thumbnail((512, 512))
+    base = os.path.splitext(os.path.basename(logo_file.name))[0] or "logo"
+    buffer = io.BytesIO()
+    img.save(buffer, "PNG", optimize=True)
+    logo_file.save(f"{base}.png", ContentFile(buffer.getvalue()), save=False)
+
+    side = max(img.size)
+    square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    square.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
+    square = square.resize((180, 180), Image.LANCZOS)
+    buffer = io.BytesIO()
+    square.save(buffer, "PNG", optimize=True)
+    favicon_file.save(f"{base}-icono.png", ContentFile(buffer.getvalue()), save=False)
+
+
 # ============================================================================
 # TEXTOS Y DATOS DE TODA LA WEB (una sola ficha, se edita desde el panel)
 # ============================================================================
 class SiteContent(models.Model):
+    # --- Logo e icono de la pestaña del navegador ---
+    logo = models.ImageField("Logo", upload_to="logo/", blank=True, validators=[validate_image_size],
+                             help_text="Sale en la cabecera, a la izquierda del nombre, y también como icono en la pestaña "
+                                       "del navegador. Mejor PNG con fondo transparente y más o menos cuadrado. "
+                                       "Si lo quitas, vuelve la luna.")
+    show_name_with_logo = models.BooleanField("Mostrar el nombre junto al logo", default=True,
+                                              help_text="Desmárcalo si tu logo ya lleva el nombre escrito.")
+    favicon = models.ImageField(upload_to="logo/", blank=True, editable=False)  # se crea solo a partir del logo
+
     # --- Cabecera y pie ---
-    site_name = models.CharField("Nombre de la web (cabecera)", max_length=80, default="Magia en el bosque")
+    site_name =models.CharField("Nombre de la web (cabecera)", max_length=80, default="Magia en el bosque")
     tagline = models.CharField("Frase corta (descripción para Google)", max_length=160,
                                default="Cursos de magia con una mirada distinta: cartomagia, magia de cerca y mentalismo.")
     footer_text = models.CharField("Texto del pie de página", max_length=200, blank=True,
@@ -78,6 +111,24 @@ class SiteContent(models.Model):
     about_intro = models.TextField("Texto de introducción", blank=True,
                                    default="Cada curso está pensado para que aprendas a tu ritmo, con explicaciones claras, "
                                            "práctica guiada y la posibilidad de preguntar todas tus dudas.")
+
+    # --- Velas ---
+    candles_enabled = models.BooleanField("Mostrar la sección de velas", default=True,
+                                          help_text="Desmárcalo para ocultar «Velas» del menú y de la web sin borrar nada.")
+    candles_title = models.CharField("Título de la página de velas", max_length=100, default="Velas hechas a mano")
+    candles_intro = models.TextField("Texto de introducción", blank=True,
+                                     default="Velas artesanas para acompañar tus rituales, tus lecturas o tu rincón favorito. "
+                                             "Escríbeme y te la preparo.")
+    candles_promo_title = models.CharField("Título del bloque de promoción", max_length=80, default="En promoción")
+    candles_promo_intro = models.CharField("Frase del bloque de promoción", max_length=200, blank=True,
+                                           default="Ediciones especiales y ofertas por tiempo limitado.")
+    candles_always_title = models.CharField("Título del bloque de todo el año", max_length=80, default="Todo el año")
+    candles_always_intro = models.CharField("Frase del bloque de todo el año", max_length=200, blank=True,
+                                            default="Nuestras velas de siempre, disponibles en cualquier momento.")
+    candles_on_home = models.BooleanField("Mostrar las velas en promoción en Inicio", default=True)
+    candles_how_to_buy = models.TextField("Cómo comprar (se ve en cada vela)", blank=True,
+                                          default="Escríbeme con la vela que quieres y te confirmo disponibilidad, "
+                                                  "forma de pago y envío o recogida.")
 
     # --- Contacto ---
     contact_intro = models.TextField("Texto de la página de contacto", blank=True,
@@ -114,6 +165,10 @@ class SiteContent(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1  # solo existe una ficha
         optimize_image(self.home_photo, 1400)
+        if not self.logo:
+            self.favicon = ""
+        elif not getattr(self.logo, "_committed", True):  # logo recién subido
+            process_logo(self.logo, self.favicon)
         super().save(*args, **kwargs)
 
     @classmethod
@@ -189,6 +244,131 @@ class CourseBlock(models.Model):
 
 
 # ============================================================================
+# VELAS (tienda por encargo: el cliente pide la vela por el formulario de contacto)
+# ============================================================================
+class CandleQuerySet(models.QuerySet):
+    def visible(self, today=None):
+        """Velas que se ven ahora en la web: las visibles de todo el año y las de promoción
+        cuyas fechas incluyen hoy (sin fecha = sin límite)."""
+        from django.utils import timezone
+
+        today = today or timezone.localdate()
+        in_dates = (models.Q(promo_start__isnull=True) | models.Q(promo_start__lte=today)) & \
+                   (models.Q(promo_end__isnull=True) | models.Q(promo_end__gte=today))
+        return self.filter(active=True).filter(models.Q(kind=Candle.Kind.ALWAYS) | (models.Q(kind=Candle.Kind.PROMO) & in_dates))
+
+
+class Candle(models.Model):
+    class Kind(models.TextChoices):
+        ALWAYS = "siempre", "Todo el año"
+        PROMO = "promo", "Promoción"
+
+    name = models.CharField("Nombre de la vela", max_length=120)
+    slug = models.SlugField(max_length=140, unique=True, editable=False)
+    kind = models.CharField("Tipo", max_length=10, choices=Kind.choices, default=Kind.ALWAYS,
+                            help_text="«Todo el año» se ve siempre. «Promoción» sale en su propio bloque, "
+                                      "solo entre las fechas que pongas.")
+    summary = models.CharField("Descripción breve", max_length=200, help_text="Se ve en la tarjeta de la lista.")
+    description = models.TextField("Descripción completa", blank=True,
+                                   help_text="Se ve al entrar en la vela. Línea en blanco = párrafo nuevo. Líneas que empiezan por «- » = lista.")
+    image = models.ImageField("Foto principal", upload_to="velas/", blank=True, validators=[validate_image_size],
+                              help_text="Mejor cuadrada o vertical.")
+    scent = models.CharField("Aroma", max_length=80, blank=True, help_text="Ej.: Lavanda y salvia")
+    size = models.CharField("Tamaño / peso", max_length=80, blank=True, help_text="Ej.: 180 g · 8 cm")
+    burn_time = models.CharField("Duración", max_length=80, blank=True, help_text="Ej.: 40 horas")
+    price = models.DecimalField("Precio (€)", max_digits=7, decimal_places=2, null=True, blank=True,
+                                help_text="Déjalo vacío para mostrar «Consultar precio».")
+    sale_price = models.DecimalField("Precio rebajado (€)", max_digits=7, decimal_places=2, null=True, blank=True,
+                                     help_text="Opcional. Si lo pones, el precio normal sale tachado.")
+    promo_label = models.CharField("Etiqueta de la promoción", max_length=40, blank=True,
+                                   help_text="Ej.: Especial Navidad, Edición limitada, -20 %")
+    promo_start = models.DateField("Promoción desde", null=True, blank=True, help_text="Vacío = desde ya.")
+    promo_end = models.DateField("Promoción hasta", null=True, blank=True, help_text="Vacío = sin fecha de fin.")
+    in_stock = models.BooleanField("Disponible", default=True, help_text="Desmárcalo para mostrarla como «Agotada».")
+    order = models.PositiveSmallIntegerField("Orden", default=0, help_text="Las más pequeñas salen primero.")
+    active = models.BooleanField("Visible en la web", default=True)
+
+    objects = CandleQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "vela"
+        verbose_name_plural = "velas"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        errors = {}
+        if self.sale_price is not None and self.price is None:
+            errors["price"] = "Pon el precio normal para poder mostrar la rebaja."
+        elif self.sale_price is not None and self.sale_price >= self.price:
+            errors["sale_price"] = "El precio rebajado tiene que ser menor que el precio normal."
+        if self.promo_start and self.promo_end and self.promo_end < self.promo_start:
+            errors["promo_end"] = "La fecha de fin no puede ser anterior a la de inicio."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base = slugify(self.name)[:100] or "vela"
+            slug, n = base, 2
+            while Candle.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug, n = f"{base}-{n}", n + 1
+            self.slug = slug
+        optimize_image(self.image, 1400)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_promo(self):
+        return self.kind == self.Kind.PROMO
+
+    @property
+    def final_price(self):
+        return self.sale_price if self.sale_price is not None else self.price
+
+    @property
+    def discount_percent(self):
+        if self.sale_price is None or not self.price:
+            return None
+        return round((1 - self.sale_price / self.price) * 100)
+
+    def status(self, today=None):
+        """Texto para el panel: si la vela se está viendo ahora en la web y por qué no."""
+        from django.utils import timezone
+
+        today = today or timezone.localdate()
+        if not self.active:
+            return "Oculta"
+        if self.is_promo:
+            if self.promo_start and self.promo_start > today:
+                return f"Empieza el {self.promo_start:%d/%m}"
+            if self.promo_end and self.promo_end < today:
+                return "Promoción terminada"
+        return "En la web"
+
+
+class CandlePhoto(models.Model):
+    """Fotos extra de una vela (se ven al entrar en ella)."""
+
+    candle = models.ForeignKey(Candle, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField("Foto", upload_to="velas/", validators=[validate_image_size])
+    order = models.PositiveSmallIntegerField("Orden", default=0)
+
+    class Meta:
+        verbose_name = "foto extra"
+        verbose_name_plural = "fotos extra"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return f"Foto de {self.candle}"
+
+    def save(self, *args, **kwargs):
+        optimize_image(self.image, 1400)
+        super().save(*args, **kwargs)
+
+
+# ============================================================================
 # SABER MÁS: carrusel, pasos y preguntas frecuentes
 # ============================================================================
 class GalleryImage(models.Model):
@@ -247,7 +427,7 @@ class Faq(models.Model):
 class Message(models.Model):
     name = models.CharField("Nombre", max_length=100)
     email = models.EmailField("Email")
-    course = models.CharField("Curso por el que pregunta", max_length=140, blank=True)
+    course = models.CharField("Pregunta por", max_length=140, blank=True, help_text="Curso o vela elegido en el formulario.")
     message = models.TextField("Mensaje")
     created_at = models.DateTimeField("Recibido", auto_now_add=True)
     is_read = models.BooleanField("Leído", default=False)

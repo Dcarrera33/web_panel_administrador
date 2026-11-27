@@ -1,0 +1,52 @@
+{% extends "magia/base.html" %}
+{% load magia_extras %}
+{% block title %}{{ site.candles_title }} · {{ site.site_name }}{% endblock %}
+{% block content %}
+{# VELAS: textos en el panel (Textos y datos de la web -> Velas); las velas, en el panel -> Velas #}
+<section class="section">
+  <div class="container">
+    <header class="page-head">
+      <h1>{{ site.candles_title }}</h1>
+      {% if site.candles_intro %}<div class="lead richtext">{{ site.candles_intro|richtext }}</div>{% endif %}
+    </header>
+
+    {% if promos %}
+    <div class="candle-block candle-block--promo">
+      <header class="candle-block__head">
+        <p class="script">{{ site.candles_promo_title }}</p>
+        {% if site.candles_promo_intro %}<p class="note">{{ site.candles_promo_intro }}</p>{% endif %}
+      </header>
+      <ul class="candle-grid">
+        {% for candle in promos %}{% include "magia/_candle_card.html" with heading="h2" %}{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if always %}
+    <div class="candle-block">
+      <header class="candle-block__head">
+        <p class="script">{{ site.candles_always_title }}</p>
+        {% if site.candles_always_intro %}<p class="note">{{ site.candles_always_intro }}</p>{% endif %}
+      </header>
+      <ul class="candle-grid">
+        {% for candle in always %}{% include "magia/_candle_card.html" with heading="h2" %}{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if not promos and not always %}
+      <p class="empty">Muy pronto tendremos velas a la venta. Mientras tanto, <a href="{% url 'contacto' %}">escríbeme</a> y te cuento.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="container cta-band__inner">
+    <div>
+      <h2>¿Buscas una vela especial?</h2>
+      <p class="lead">Regalos, encargos personalizados o una vela para una ocasión concreta: cuéntamelo.</p>
+    </div>
+    <div class="btn-row"><a class="btn" href="{% url 'contacto' %}">Escribirme</a>{% if site.instagram_url %}<a class="btn btn--outline" href="{{ site.instagram_url }}" target="_blank" rel="noopener noreferrer">Instagram</a>{% endif %}</div>
+  </div>
+</section>
+{% endblock %}

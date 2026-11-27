@@ -1,6 +1,6 @@
 """Carga contenido de EJEMPLO para ver la web llena: python manage.py seed_demo [--force]
 
-Crea cursos, pasos, preguntas, fotos del carrusel (dibujos de bosque generados al vuelo) y una
+Crea cursos, velas, pasos, preguntas, fotos del carrusel (dibujos de bosque generados al vuelo) y una
 foto de inicio. Todo se sustituye después desde el panel /gestion/.
 """
 import io
@@ -9,7 +9,7 @@ import random
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 
-from magia.models import Course, CourseBlock, Faq, GalleryImage, SiteContent, Step
+from magia.models import Candle, Course, CourseBlock, Faq, GalleryImage, SiteContent, Step
 
 
 def forest_scene(w, h, seed, tint=(40, 90, 70), moon=True):
@@ -60,6 +60,67 @@ def forest_scene(w, h, seed, tint=(40, 90, 70), moon=True):
     return ContentFile(buf.getvalue())
 
 
+def candle_scene(w, h, seed, wax=(232, 220, 196), glow=(255, 190, 90)):
+    """Dibuja una vela encendida sobre fondo oscuro (para las velas de ejemplo)."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+    rnd = random.Random(seed)
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / h
+        d.line([(0, y), (w, y)], fill=(int(14 + 20 * t), int(18 + 26 * t), int(24 + 14 * t)))
+    cw, ch = int(w * rnd.uniform(.34, .44)), int(h * rnd.uniform(.36, .48))
+    cx, base = w // 2, int(h * .86)
+    top = base - ch
+    halo = Image.new("RGB", (w, h))
+    ImageDraw.Draw(halo).ellipse((cx - w * .45, top - h * .32, cx + w * .45, top + h * .2), fill=tuple(int(c * .45) for c in glow))
+    img = ImageChops.add(img, halo.filter(ImageFilter.GaussianBlur(w * .12)))
+    d = ImageDraw.Draw(img)
+    d.ellipse((cx - cw * .75, base - 14, cx + cw * .75, base + 22), fill=(10, 12, 14))  # sombra
+    d.rectangle((cx - cw // 2, top, cx + cw // 2, base), fill=wax)
+    for i in range(cw // 2):  # volumen del cilindro
+        shade = int(55 * (i / (cw / 2)) ** 2)
+        col = tuple(max(0, c - shade) for c in wax)
+        d.line([(cx + i, top), (cx + i, base)], fill=col)
+        d.line([(cx - i, top), (cx - i, base)], fill=tuple(max(0, c - shade // 2) for c in wax))
+    d.ellipse((cx - cw // 2, base - 12, cx + cw // 2, base + 12), fill=tuple(max(0, c - 50) for c in wax))
+    d.ellipse((cx - cw // 2, top - 12, cx + cw // 2, top + 12), fill=tuple(min(255, c + 12) for c in wax))
+    label_h = int(ch * .22)
+    d.rectangle((cx - cw // 2, top + ch // 2 - label_h // 2, cx + cw // 2, top + ch // 2 + label_h // 2), fill=(30, 52, 42))
+    d.line([(cx, top), (cx, top - 16)], fill=(40, 30, 20), width=3)
+    flame = Image.new("RGB", (w, h))
+    fd = ImageDraw.Draw(flame)
+    fd.ellipse((cx - 13, top - 70, cx + 13, top - 10), fill=glow)
+    fd.ellipse((cx - 6, top - 46, cx + 6, top - 14), fill=(255, 245, 210))
+    img = ImageChops.add(img, flame.filter(ImageFilter.GaussianBlur(3)))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=86)
+    return ContentFile(buf.getvalue())
+
+
+CANDLES = [
+    dict(name="Bosque en calma", kind="siempre", scent="Pino, cedro y musgo", size="200 g · 9 cm", burn_time="45 horas",
+         price="18.00", summary="El olor del bosque después de la lluvia, para tardes de lectura.",
+         description="Cera de soja natural y mecha de algodón. Notas de pino, cedro y un fondo suave de musgo.\n\n"
+                     "- Hecha a mano en pequeñas tandas\n- Tarro de cristal reutilizable",
+         wax=(222, 214, 190)),
+    dict(name="Luna de lavanda", kind="siempre", scent="Lavanda y salvia", size="180 g · 8 cm", burn_time="40 horas",
+         price="16.50", summary="Lavanda y salvia para relajarte antes de dormir.",
+         description="Una vela tranquila para el final del día. Cera de soja y aceites esenciales.", wax=(206, 196, 226)),
+    dict(name="Ritual de luna llena", kind="siempre", scent="Sándalo e incienso", size="250 g · 10 cm", burn_time="55 horas",
+         price=None, summary="Vela grande para meditar y para tus rituales de luna llena.",
+         description="Con pequeños cristales de cuarzo en la superficie.", wax=(236, 228, 214), in_stock=False),
+    dict(name="Noche de invierno", kind="promo", promo_label="Especial Navidad", scent="Canela, naranja y clavo",
+         size="200 g · 9 cm", burn_time="45 horas", price="20.00", sale_price="16.00",
+         summary="Edición limitada con olor a especias y naranja, ideal para regalar.",
+         description="Solo durante la temporada de invierno. Viene envuelta y lista para regalar.", wax=(196, 72, 56)),
+    dict(name="Calabaza encantada", kind="promo", promo_label="Edición limitada", scent="Calabaza y vainilla",
+         size="150 g · 7 cm", burn_time="30 horas", price="14.00",
+         summary="Una vela dulce y cálida para las noches de otoño.", description="Cera de soja teñida a mano.",
+         wax=(222, 138, 62)),
+]
+
 COURSES = [
     dict(title="Magia de cerca para empezar", level="principiante", duration="6 sesiones de 90 min", modality="Online en directo",
          price_text="120 €", summary="Tus primeros trucos con cartas, monedas y objetos cotidianos, explicados paso a paso.",
@@ -104,7 +165,20 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--force", action="store_true", help="Borra los cursos y el carrusel actuales y los vuelve a crear.")
 
+    def seed_candles(self):
+        for i, c in enumerate(CANDLES):
+            data = dict(c)
+            wax = data.pop("wax")
+            candle = Candle(order=i + 1, **data)
+            candle.image.save(f"vela-{i + 1}.jpg", candle_scene(900, 1125, 70 + i, wax), save=False)
+            candle.save()
+        self.stdout.write(self.style.SUCCESS("Velas de ejemplo cargadas."))
+
     def handle(self, *args, **opts):
+        if opts["force"]:
+            Candle.objects.all().delete()
+        if not Candle.objects.exists():
+            self.seed_candles()
         if Course.objects.exists() and not opts["force"]:
             self.stdout.write("Ya hay cursos. Usa --force para volver a cargar el ejemplo (borra los actuales).")
             return

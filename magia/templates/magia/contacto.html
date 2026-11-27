@@ -25,12 +25,17 @@
               <input id="email" type="email" name="email" maxlength="254" required autocomplete="email" value="{{ form.email|default:'' }}">
               {% if errors.email %}<p class="field-error" role="alert">{{ errors.email }}</p>{% endif %}
             </div>
-            {% if course_titles %}
+            {% if course_titles or candle_titles %}
             <div class="field field--full">
-              <label for="course">Curso por el que preguntas (opcional)</label>
+              <label for="course">¿Sobre qué es tu consulta? (opcional)</label>
               <select id="course" name="course">
                 <option value="">— Una consulta general —</option>
+                {% if course_titles %}<optgroup label="Cursos">
                 {% for t in course_titles %}<option value="{{ t }}" {% if form.course == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+                </optgroup>{% endif %}
+                {% if candle_titles %}<optgroup label="Velas">
+                {% for t in candle_titles %}<option value="{{ t }}" {% if form.course == t %}selected{% endif %}>{{ t|slice:"6:" }}</option>{% endfor %}
+                </optgroup>{% endif %}
               </select>
             </div>
             {% endif %}

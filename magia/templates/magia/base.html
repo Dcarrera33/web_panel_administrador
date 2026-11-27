@@ -6,10 +6,15 @@
   <title>{% block title %}{{ site.site_name }}{% endblock %}</title>
   <meta name="description" content="{% block description %}{{ site.tagline }}{% endblock %}">
   <meta name="theme-color" content="{{ site.color_dark }}">
+  {% if site.favicon %}
+  <link rel="icon" type="image/png" href="{{ site.favicon.url }}">
+  <link rel="apple-touch-icon" href="{{ site.favicon.url }}">
+  {% else %}
   <link rel="icon" type="image/svg+xml" href="{% static 'magia/img/favicon.svg' %}">
+  {% endif %}
   <link rel="stylesheet" href="{% url 'theme_css' %}">
   <link rel="stylesheet" href="{% static 'magia/css/fonts.css' %}">
-  <link rel="stylesheet" href="{% static 'magia/css/style.css' %}">
+  <link rel="stylesheet" href="{% static 'magia/css/style.css' %}?v=3">
   <script src="{% static 'magia/js/main.js' %}" defer></script>
 </head>
 <body>
@@ -23,8 +28,12 @@
   <div class="topbar">
     <div class="container topbar__inner">
       <a class="brand" href="{% url 'index' %}">
+        {% if site.logo %}
+        <img class="brand__mark brand__mark--custom" src="{{ site.logo.url }}" alt="" height="44">
+        {% else %}
         <img class="brand__mark" src="{% static 'magia/img/moon.svg' %}" alt="" width="40" height="40">
-        <span class="brand__text">{{ site.site_name }}</span>
+        {% endif %}
+        <span class="brand__text{% if site.logo and not site.show_name_with_logo %} sr-only{% endif %}">{{ site.site_name }}</span>
       </a>
       {% if site.instagram_url %}
       <a class="topbar__social" href="{{ site.instagram_url }}" target="_blank" rel="noopener noreferrer" aria-label="Instagram {{ site.instagram_label }}">
@@ -45,6 +54,7 @@
       <ul class="menu" id="menu">
         <li><a href="{% url 'index' %}" {% if page == 'index' %}aria-current="page"{% endif %}>Inicio</a></li>
         <li><a href="{% url 'cursos' %}" {% if page == 'cursos' or page == 'curso' %}aria-current="page"{% endif %}>Cursos</a></li>
+        {% if site.candles_enabled %}<li><a href="{% url 'velas' %}" {% if page == 'velas' or page == 'vela' %}aria-current="page"{% endif %}>Velas</a></li>{% endif %}
         <li><a href="{% url 'saber_mas' %}" {% if page == 'saber_mas' %}aria-current="page"{% endif %}>Saber más</a></li>
         <li><a href="{% url 'contacto' %}" {% if page == 'contacto' or page == 'contacto_ok' %}aria-current="page"{% endif %}>Contacto</a></li>
       </ul>
@@ -67,6 +77,7 @@
       <h2 class="footer__title">Navegar</h2>
       <ul class="footer__list">
         <li><a href="{% url 'cursos' %}">Cursos</a></li>
+        {% if site.candles_enabled %}<li><a href="{% url 'velas' %}">Velas</a></li>{% endif %}
         <li><a href="{% url 'saber_mas' %}">Saber más</a></li>
         <li><a href="{% url 'contacto' %}">Contacto</a></li>
       </ul>

@@ -15,6 +15,11 @@
       <span class="dash-card__big">{{ course_count }}</span>
       <span class="dash-card__text">visible{{ course_count|pluralize }}{% if hidden_courses %} · {{ hidden_courses }} oculto{{ hidden_courses|pluralize }}{% endif %}</span>
     </a>
+    <a class="dash-card" href="{% url 'admin:magia_candle_changelist' %}">
+      <span class="dash-card__label">Velas</span>
+      <span class="dash-card__big">{{ candle_count }}</span>
+      <span class="dash-card__text">en la web · {{ candle_promo_count }} en promoción{% if candle_soldout %} · {{ candle_soldout }} agotada{{ candle_soldout|pluralize }}{% endif %}</span>
+    </a>
     <a class="dash-card" href="{% url 'admin:magia_galleryimage_changelist' %}">
       <span class="dash-card__label">Carrusel</span>
       <span class="dash-card__big">{{ photo_count }}</span>
@@ -26,6 +31,8 @@
     <a class="dash-btn" href="{% url 'admin:magia_sitecontent_changelist' %}">Editar textos y foto de inicio</a>
     <a class="dash-btn" href="{% url 'admin:magia_course_add' %}">Añadir un curso</a>
     <a class="dash-btn" href="{% url 'admin:magia_course_changelist' %}">Cursos</a>
+    <a class="dash-btn" href="{% url 'admin:magia_candle_add' %}">Añadir una vela</a>
+    <a class="dash-btn" href="{% url 'admin:magia_candle_changelist' %}">Velas</a>
     <a class="dash-btn" href="{% url 'admin:magia_galleryimage_add' %}">Añadir foto al carrusel</a>
     <a class="dash-btn" href="{% url 'admin:magia_message_changelist' %}">Mensajes</a>
     <a class="dash-btn dash-btn--ghost" href="/" target="_blank" rel="noopener">Ver la web ↗</a>
@@ -35,7 +42,7 @@
     <h2>Últimos mensajes</h2>
     {% if latest_messages %}
       <table class="dash-table">
-        <thead><tr><th></th><th>Cuándo</th><th>Nombre</th><th>Curso</th><th>Mensaje</th></tr></thead>
+        <thead><tr><th></th><th>Cuándo</th><th>Nombre</th><th>Sobre</th><th>Mensaje</th></tr></thead>
         <tbody>
         {% for m in latest_messages %}
           <tr>

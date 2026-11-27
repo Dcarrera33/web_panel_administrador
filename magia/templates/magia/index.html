@@ -41,4 +41,19 @@
   </div>
 </section>
 {% endif %}
+
+{# Velas en promoción (se puede quitar en el panel: Textos y datos de la web -> Velas) #}
+{% if candle_promos %}
+<section class="section">
+  <div class="container">
+    <header class="section-head">
+      <h2>{{ site.candles_promo_title }}</h2>
+      <a class="link-arrow" href="{% url 'velas' %}">Ver todas las velas {% icon 'arrow-right' 18 %}</a>
+    </header>
+    <ul class="candle-grid">
+      {% for candle in candle_promos %}{% include "magia/_candle_card.html" %}{% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

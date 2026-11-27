@@ -9,7 +9,9 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
-from .models import Course, CourseBlock, Faq, GalleryImage, Message, SiteContent, Step
+from decimal import Decimal
+
+from .models import Candle, Course, CourseBlock, Faq, GalleryImage, Message, SiteContent, Step
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -219,7 +221,7 @@ class AdminTests(TestCase):
         self.assertRedirects(r, "/gestion/magia/sitecontent/1/change/")
         self.assertEqual(self.client.get("/gestion/magia/sitecontent/add/").status_code, 403)
         data = {f.name: getattr(SiteContent.load(), f.name) for f in SiteContent._meta.fields
-                if f.name not in ("id", "home_photo")}
+                if f.editable and f.name not in ("id", "home_photo", "logo")}
         data.update(home_title="Nuevo título", home_photo="")
         r = self.client.post("/gestion/magia/sitecontent/1/change/", data)
         self.assertEqual(r.status_code, 302)
@@ -247,7 +249,7 @@ class AdminTests(TestCase):
         self.assertIn("<li>Uno</li>", self.client.get(f"/cursos/{c.slug}/").content.decode())
 
     def test_all_models_have_admin_pages(self):
-        for name in ("sitecontent", "course", "galleryimage", "step", "faq", "message"):
+        for name in ("sitecontent", "course", "candle", "galleryimage", "step", "faq", "message"):
             self.assertEqual(self.client.get(f"/gestion/magia/{name}/", follow=True).status_code, 200, name)
 
     def test_seed_demo(self):
@@ -298,3 +300,195 @@ class MissingPhotoTests(TestCase):
         SiteContent.objects.filter(pk=1).update(home_photo="inicio/no-existe.jpg")
         site.refresh_from_db()
         validate_image_size(site.home_photo)  # no debe lanzar FileNotFoundError
+
+
+@override_settings(EMAIL_ASYNC=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+                   NOTIFY_EMAIL="dueno@example.com", RATE_LIMIT_ENABLED=False, MEDIA_ROOT=TMP_MEDIA)
+class CandleTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        cache.clear()
+        self.today = timezone.localdate()
+        self.always = Candle.objects.create(name="Bosque en calma", summary="Pino y cedro", price=Decimal("18"),
+                                            scent="Pino", description="- Soja\n- Algodón")
+        self.promo = Candle.objects.create(name="Noche de invierno", kind="promo", summary="Canela", price=Decimal("20"),
+                                           sale_price=Decimal("16"), promo_label="Especial Navidad",
+                                           promo_end=self.today + timedelta(days=10))
+        self.future = Candle.objects.create(name="Primavera", kind="promo", summary="Flores",
+                                            promo_start=self.today + timedelta(days=5))
+        self.past = Candle.objects.create(name="Halloween pasado", kind="promo", summary="Calabaza",
+                                          promo_end=self.today - timedelta(days=1))
+        self.hidden = Candle.objects.create(name="Oculta", summary="x", active=False)
+
+    def test_visible_respects_dates_and_active(self):
+        names = set(Candle.objects.visible().values_list("name", flat=True))
+        self.assertEqual(names, {"Bosque en calma", "Noche de invierno"})
+
+    def test_candles_page_has_both_blocks(self):
+        html = self.client.get("/velas/").content.decode()
+        self.assertIn("En promoción", html)
+        self.assertIn("Todo el año", html)
+        self.assertIn("Noche de invierno", html)
+        self.assertIn("Especial Navidad", html)
+        self.assertIn("-20 %", html)
+        self.assertIn("16 €", html)
+        self.assertIn('<s class="candle-price__old">20 €</s>', html)
+        for name in ("Primavera", "Halloween pasado", "Oculta"):
+            self.assertNotIn(name, html)
+
+    def test_detail_and_hidden_404(self):
+        html = self.client.get(f"/velas/{self.always.slug}/").content.decode()
+        self.assertIn("Pino", html)
+        self.assertIn("<li>Soja</li>", html)
+        self.assertIn(f"?vela={self.always.slug}", html)
+        for c in (self.future, self.past, self.hidden):
+            self.assertEqual(self.client.get(f"/velas/{c.slug}/").status_code, 404, c.name)
+
+    def test_menu_home_and_section_switch(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn(">Velas</a>", html)
+        self.assertIn("Noche de invierno", html)        # promoción en Inicio
+        self.assertNotIn("Bosque en calma", html)        # las de todo el año no salen en Inicio
+        s = SiteContent.load()
+        s.candles_enabled = False
+        s.save()
+        self.assertNotIn(">Velas</a>", self.client.get("/").content.decode())
+        self.assertEqual(self.client.get("/velas/").status_code, 404)
+
+    def test_soldout_and_ask_price(self):
+        Candle.objects.filter(pk=self.always.pk).update(in_stock=False, price=None)
+        html = self.client.get("/velas/").content.decode()
+        self.assertIn("Agotada", html)
+        self.assertIn("Consultar precio", html)
+        self.assertIn("Avísame cuando vuelva", self.client.get(f"/velas/{self.always.slug}/").content.decode())
+
+    def test_contact_prefills_and_accepts_candle(self):
+        html = self.client.get(f"/contacto/?vela={self.promo.slug}").content.decode()
+        self.assertIn('value="Vela: Noche de invierno" selected', html)
+        r = self.client.post("/contacto/", {"name": "Ana", "email": "ana@example.com", "message": "La quiero",
+                                            "course": "Vela: Noche de invierno", "consent": "1"})
+        self.assertRedirects(r, "/contacto/enviado/")
+        self.assertEqual(Message.objects.get().course, "Vela: Noche de invierno")
+        self.assertIn("Noche de invierno", mail.outbox[0].subject)
+        # una vela que no se ve en la web no se acepta
+        self.client.post("/contacto/", {"name": "Ana", "email": "ana@example.com", "message": "x",
+                                        "course": "Vela: Oculta", "consent": "1"})
+        self.assertEqual(Message.objects.latest("created_at").course, "")
+
+    def test_validation(self):
+        from django.core.exceptions import ValidationError
+        bad = Candle(name="X", summary="x", price=Decimal("10"), sale_price=Decimal("12"))
+        with self.assertRaises(ValidationError):
+            bad.full_clean()
+        bad = Candle(name="X", summary="x", promo_start=self.today, promo_end=self.today.replace(year=self.today.year - 1))
+        with self.assertRaises(ValidationError):
+            bad.full_clean()
+
+    def test_euros_filter(self):
+        from magia.templatetags.magia_extras import euros
+        self.assertEqual(euros(Decimal("12.5")), "12,50 €")
+        self.assertEqual(euros(Decimal("1200")), "1.200 €")
+        self.assertEqual(euros(None), "")
+
+
+@override_settings(MEDIA_ROOT=TMP_MEDIA)
+class CandleAdminTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser("dueno", "d@example.com", "una-clave-larga-123"))
+
+    def test_create_candle_with_photo_from_panel(self):
+        r = self.client.post("/gestion/magia/candle/add/", {
+            "name": "Vela de prueba", "kind": "promo", "summary": "Breve", "description": "", "scent": "Rosa", "size": "",
+            "burn_time": "", "price": "15", "sale_price": "12,50", "promo_label": "Rebajas", "promo_start": "", "promo_end": "",
+            "in_stock": "on", "active": "on", "order": 1,
+            "photos-TOTAL_FORMS": 1, "photos-INITIAL_FORMS": 0, "photos-MIN_NUM_FORMS": 0, "photos-MAX_NUM_FORMS": 1000,
+            "photos-0-image": SimpleUploadedFile("extra.png", png(), content_type="image/png"), "photos-0-order": 1,
+        })
+        self.assertEqual(r.status_code, 302, getattr(r, "context_data", None))
+        c = Candle.objects.get(name="Vela de prueba")
+        self.assertEqual(c.sale_price, Decimal("12.50"))
+        self.assertEqual(c.photos.count(), 1)
+        self.assertIn("12,50 €", self.client.get("/velas/").content.decode())
+
+    def test_panel_rejects_bad_sale_price(self):
+        r = self.client.post("/gestion/magia/candle/add/", {
+            "name": "Mala", "kind": "siempre", "summary": "x", "price": "10", "sale_price": "15", "order": 0, "active": "on",
+            "photos-TOTAL_FORMS": 0, "photos-INITIAL_FORMS": 0, "photos-MIN_NUM_FORMS": 0, "photos-MAX_NUM_FORMS": 1000,
+        })
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(Candle.objects.filter(name="Mala").exists())
+
+    def test_list_actions_and_dashboard(self):
+        c = Candle.objects.create(name="Lista", summary="x", price=Decimal("10"), sale_price=Decimal("8"))
+        self.assertContains(self.client.get("/gestion/magia/candle/"), "En la web")
+        self.client.post("/gestion/magia/candle/", {"action": "sold_out", "_selected_action": [c.pk]})
+        self.client.post("/gestion/magia/candle/", {"action": "remove_sale", "_selected_action": [c.pk]})
+        c.refresh_from_db()
+        self.assertFalse(c.in_stock)
+        self.assertIsNone(c.sale_price)
+        html = self.client.get("/gestion/").content.decode()
+        self.assertIn("Velas", html)
+        self.assertIn("Añadir una vela", html)
+        for f in ("?situacion=web", "?situacion=fuera", "?situacion=oferta", "?situacion=agotada"):
+            self.assertEqual(self.client.get("/gestion/magia/candle/" + f).status_code, 200, f)
+
+
+@override_settings(MEDIA_ROOT=TMP_MEDIA)
+class LogoTests(TestCase):
+    def rgba_png(self, w, h):
+        from PIL import Image
+        buf = io.BytesIO()
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        img.paste((200, 160, 60, 255), (20, 10, w - 20, h - 10))
+        img.save(buf, "PNG")
+        return buf.getvalue()
+
+    def test_default_is_moon(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn("magia/img/moon.svg", html)
+        self.assertIn("magia/img/favicon.svg", html)
+
+    def test_uploaded_logo_replaces_moon_and_favicon(self):
+        from PIL import Image
+        s = SiteContent.load()
+        s.logo = SimpleUploadedFile("mi logo.png", self.rgba_png(1200, 600), content_type="image/png")
+        s.save()
+        s.refresh_from_db()
+        self.assertTrue(s.logo.name.endswith(".png"))
+        self.assertTrue(s.favicon)
+        logo, icon = Image.open(s.logo.path), Image.open(s.favicon.path)
+        self.assertLessEqual(max(logo.size), 512)
+        self.assertEqual(logo.mode, "RGBA")              # conserva la transparencia
+        self.assertEqual(icon.size, (180, 180))          # icono cuadrado
+        self.assertEqual(icon.getpixel((0, 0))[3], 0)     # relleno transparente
+        html = self.client.get("/").content.decode()
+        self.assertIn(s.logo.url, html)
+        self.assertIn(f'<link rel="icon" type="image/png" href="{s.favicon.url}">', html)
+        self.assertNotIn("magia/img/moon.svg\" alt=\"\" width=\"40\"", html)
+        self.assertIn('<span class="brand__text">', html)
+
+        s.show_name_with_logo = False
+        s.save()
+        self.assertIn('<span class="brand__text sr-only">', self.client.get("/").content.decode())
+
+        s.logo = ""
+        s.save()
+        s.refresh_from_db()
+        self.assertFalse(s.favicon)
+        self.assertIn("magia/img/favicon.svg", self.client.get("/").content.decode())
+
+    def test_logo_from_panel(self):
+        self.client.force_login(get_user_model().objects.create_superuser("dueno", "d@example.com", "una-clave-larga-123"))
+        SiteContent.load()
+        r = self.client.get("/gestion/magia/sitecontent/1/change/")
+        self.assertContains(r, "Logo e icono de la pestaña")
+        self.assertContains(r, "logo-preview")
+        data = {f.name: getattr(SiteContent.load(), f.name) for f in SiteContent._meta.fields
+                if f.editable and f.name not in ("id", "home_photo", "logo")}
+        data.update(logo=SimpleUploadedFile("logo.png", self.rgba_png(300, 300), content_type="image/png"))
+        r = self.client.post("/gestion/magia/sitecontent/1/change/", data)
+        self.assertEqual(r.status_code, 302, getattr(r, "context_data", None))
+        s = SiteContent.load()
+        self.assertTrue(s.logo and s.favicon)
+        self.assertContains(self.client.get("/gestion/"), s.favicon.url)
